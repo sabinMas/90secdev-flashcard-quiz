@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flashcard Quiz</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --accent: #6366f1;
+    --right: #22c55e;
+    --wrong: #ef4444;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px;
+  }
+  h1 { margin: 0 0 4px; font-size: 1.8rem; }
+  .sub { color: var(--muted); margin: 0 0 24px; font-size: .9rem; }
+  .wrap { width: 100%; max-width: 560px; }
+
+  /* Add-card form */
+  .card-form {
+    background: var(--panel);
+    padding: 18px;
+    border-radius: 14px;
+    margin-bottom: 20px;
+  }
+  .card-form label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 4px; }
+  .card-form textarea {
+    width: 100%;
+    background: #0f172a;
+    border: 1px solid #334155;
+    color: var(--text);
+    border-radius: 8px;
+    padding: 10px;
+    resize: vertical;
+    font: inherit;
+    margin-bottom: 12px;
+  }
+  button {
+    font: inherit;
+    cursor: pointer;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    color: #fff;
+    background: var(--accent);
+    transition: filter .15s;
+  }
+  button:hover { filter: brightness(1.1); }
+  button:disabled { opacity: .4; cursor: default; }
+  .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .ghost { background: #334155; }
+
+  .count { color: var(--muted); font-size: .85rem; margin-bottom: 12px; }
+
+  /* Flashcard */
+  .flashcard {
+    perspective: 1200px;
+    height: 240px;
+    margin-bottom: 16px;
+  }
+  .inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transition: transform .5s;
+    transform-style: preserve-3d;
+    cursor: pointer;
+  }
+  .inner.flipped { transform: rotateY(180deg); }
+  .face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    background: var(--panel);
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,.4);
+  }
+  .face .tag { position: absolute; top: 14px; left: 16px; font-size: .7rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .face .content { font-size: 1.3rem; line-height: 1.4; }
+  .face .hint { position: absolute; bottom: 14px; font-size: .75rem; color: var(--muted); }
+  .back { transform: rotateY(180deg); }
+
+  .grade-row { display: flex; gap: 12px; margin-bottom: 20px; }
+  .grade-row button { flex: 1; }
+  .wrong-btn { background: var(--wrong); }
+  .right-btn { background: var(--right); }
+
+  /* Results */
+  .results {
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 32px;
+    text-align: center;
+  }
+  .score { font-size: 3rem; font-weight: 700; margin: 10px 0; }
+  .score small { font-size: 1.2rem; color: var(--muted); }
+  .empty { color: var(--muted); text-align: center; padding: 40px; }
+  .hidden { display: none; }
+
+  /* Manage list */
+  .manage { margin-top: 28px; }
+  .manage h2 { font-size: 1rem; color: var(--muted); }
+  .list-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    background: var(--panel);
+    padding: 10px 14px;
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+  .list-item .q { font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list-item button { background: transparent; color: var(--wrong); padding: 4px 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Flashcard Quiz</h1>
+  <p class="sub">Add cards, flip to reveal, grade yourself, then see your score.</p>
+
+  <!-- Add card -->
+  <div class="card-form">
+    <label for="q">Question</label>
+    <textarea id="q" rows="2" placeholder="What is the capital of France?"></textarea>
+    <label for="a">Answer</label>
+    <textarea id="a" rows="2" placeholder="Paris"></textarea>
+    <div class="btn-row">
+      <button id="add">Add card</button>
+      <button id="start" class="ghost">Start quiz</button>
+    </div>
+  </div>
+
+  <!-- Quiz area -->
+  <div id="quiz" class="hidden">
+    <div class="count" id="progress"></div>
+    <div class="flashcard">
+      <div class="inner" id="inner">
+        <div class="face front">
+          <span class="tag">Question</span>
+          <div class="content" id="front"></div>
+          <span class="hint">Click to flip</span>
+        </div>
+        <div class="face back">
+          <span class="tag">Answer</span>
+          <div class="content" id="back"></div>
+          <span class="hint">Click to flip back</span>
+        </div>
+      </div>
+    </div>
+    <div class="grade-row">
+      <button class="wrong-btn" id="markWrong">✗ Wrong</button>
+      <button class="right-btn" id="markRight">✓ Right</button>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="results" class="results hidden">
+    <h2>Quiz complete!</h2>
+    <div class="score" id="scoreText"></div>
+    <div id="scorePct" class="sub"></div>
+    <button id="restart">Back to cards</button>
+  </div>
+
+  <!-- Manage -->
+  <div class="manage" id="manage">
+    <h2>Your cards (<span id="cardCount">0</span>)</h2>
+    <div id="list"></div>
+    <p class="empty hidden" id="emptyMsg">No cards yet. Add one above to get started.</p>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = "flashcards";
+let cards = load();
+
+// Quiz state — `deck` holds COPIES of the cards, not indices into the live
+// `cards` array, so deleting or editing cards can't corrupt a running quiz.
+let deck = [];
+let pos = 0;
+let score = 0;
+
+const $ = id => document.getElementById(id);
+
+function load() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+  } catch {
+    return [];
+  }
+}
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(cards));
+}
+
+/* ---------- Managing cards ---------- */
+function renderList() {
+  const list = $("list");
+  list.innerHTML = "";
+  $("cardCount").textContent = cards.length;
+  $("emptyMsg").classList.toggle("hidden", cards.length > 0);
+  $("start").disabled = cards.length === 0;
+
+  cards.forEach((c, i) => {
+    const row = document.createElement("div");
+    row.className = "list-item";
+
+    const q = document.createElement("div");
+    q.className = "q";
+    q.textContent = c.q;
+
+    const del = document.createElement("button");
+    del.textContent = "Delete";
+    del.onclick = () => {
+      cards.splice(i, 1);
+      save();
+      renderList();
+    };
+
+    row.append(q, del);
+    list.append(row);
+  });
+}
+
+$("add").onclick = () => {
+  const q = $("q").value.trim();
+  const a = $("a").value.trim();
+  if (!q || !a) {
+    alert("Please fill in both the question and the answer.");
+    return;
+  }
+  cards.push({ q, a });
+  save();
+  $("q").value = "";
+  $("a").value = "";
+  $("q").focus();
+  renderList();
+};
+
+/* ---------- Quiz flow ---------- */
+$("start").onclick = () => {
+  if (cards.length === 0) return;
+  deck = cards.map(c => ({ q: c.q, a: c.a })).sort(() => Math.random() - 0.5);
+  pos = 0;
+  score = 0;
+  $("manage").classList.add("hidden");
+  $("results").classList.add("hidden");
+  $("quiz").classList.remove("hidden");
+  showCard();
+};
+
+function showCard() {
+  const card = deck[pos];
+  $("inner").classList.remove("flipped");
+  $("front").textContent = card.q;
+  $("back").textContent = card.a;
+  $("progress").textContent = `Card ${pos + 1} of ${deck.length} · Score: ${score}`;
+}
+
+$("inner").onclick = () => $("inner").classList.toggle("flipped");
+
+function grade(correct) {
+  if (correct) score++;
+  pos++;
+  if (pos >= deck.length) {
+    finish();
+  } else {
+    showCard();
+  }
+}
+$("markRight").onclick = () => grade(true);
+$("markWrong").onclick = () => grade(false);
+
+function finish() {
+  $("quiz").classList.add("hidden");
+  $("results").classList.remove("hidden");
+  const total = deck.length;
+  const pct = total ? Math.round((score / total) * 100) : 0;
+  $("scoreText").innerHTML = `${score} <small>/ ${total}</small>`;
+  $("scorePct").textContent = `${pct}% correct`;
+}
+
+$("restart").onclick = () => {
+  $("results").classList.add("hidden");
+  $("manage").classList.remove("hidden");
+};
+
+renderList();
+</script>
+</body>
+</html>
